@@ -15,6 +15,7 @@ use common::commands::{
 use serde::Deserialize;
 use std::os::unix::net::UnixStream;
 use std::io::Write;
+use tower_http::services::ServeDir;
 
 #[derive(Debug, Deserialize)]
 struct ActuatorRequest {
@@ -54,11 +55,14 @@ fn get_unix_stream() -> UnixStream {
 #[tokio::main]
 async fn main() {
 
-    let app = Router::new()
+    let api_router = Router::new()
         .route("/test", get(test))
         .route("/actuator", post(set_actuator_state))
         .route("/drive", post(set_drive_state))
         .route("/light", post(set_light_state));
+    let app = Router::new()
+        .nest("/api", api_router)
+        .nest_service("/", ServeDir::new("static"));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8000").await.unwrap();
 
@@ -85,6 +89,8 @@ async fn set_actuator_state(Json(req): Json<ActuatorRequest>) -> impl IntoRespon
 
 async fn set_drive_state(Json(req): Json<DriveRequest>) -> impl IntoResponse {
     let command = DriveCommand::SetVector(Vector2d{x: req.x, y: req.y});
+
+    println!("{:?}", command);
 
     let mut stream = get_unix_stream();
 
